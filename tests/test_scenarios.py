@@ -13,7 +13,7 @@ from core.scenarios import (
     target_price,
 )
 from core.schema import Bar
-from pipeline.build_site import build_daily_year_end_estimate, build_year_end_estimate
+from pipeline.build_site import build_daily_year_end_estimate, build_year_end_estimate, build_year_end_simulation
 
 EVAL_DATE = date(2026, 7, 15)
 
@@ -198,3 +198,18 @@ def test_daily_estimate_uses_only_actuals_after_year_end(prices, universe, rules
     assert estimate["projection"]["trading_dates"] == []
     assert all(w["projected_days"] == 0 for w in estimate["windows_now"])
     assert estimate["eval_price"] == fixed["eval_price"]
+
+
+def test_simulation_matches_daily_baseline_and_solves_for_uncapped_100(prices, universe, rules, calibration):
+    cutoff = date(2026, 12, 1)
+    sim = build_year_end_simulation(prices, universe, rules, calibration)
+    daily = build_daily_year_end_estimate(prices, universe, rules, calibration, cutoff)
+    flat, c103, c108, c113, goal = sim["cases"]
+    assert flat["eval_price"] == pytest.approx(daily["eval_price"], abs=0.005)
+    assert sim["peer_change"] == pytest.approx(daily["peer_change"], abs=1e-6)
+    assert [c["close"] for c in (c103, c108, c113)] == [103000, 108000, 113000]
+    assert c103["score"] < c108["score"] < c113["score"] < goal["score"]
+    assert goal["eval_price"] == pytest.approx(sim["target_eval_price"], abs=1e-8)
+    assert goal["score"] == pytest.approx(100)
+    actual_only = {code: [b for b in bars if b.day <= cutoff] for code, bars in prices.items()}
+    assert build_year_end_simulation(actual_only, universe, rules, calibration) == sim

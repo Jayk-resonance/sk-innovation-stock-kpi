@@ -89,6 +89,7 @@ function closeScoreTabs() {
   const views = [["today", "오늘의 점수"]];
   if (D.scenarios.year_end_flat) views.push(["year-end", "연말 추정"]);
   if (D.scenarios.year_end_daily) views.push(["year-end-daily", "연말 추정 (Daily)"]);
+  if (D.scenarios.year_end_simulation) views.push(["simulation", "Simulation"]);
   return views;
 }
 
@@ -1083,6 +1084,44 @@ function renderYearEndEstimate(V) {
     </div>`;
 }
 
+function renderYearEndSimulation(V) {
+  const m = D.scenarios.year_end_simulation;
+  const target = m.cases.at(-1);
+  const formattedClose = n => Number.isInteger(n) ? won(n) : n.toLocaleString("ko-KR", {
+    minimumFractionDigits: 2, maximumFractionDigits: 2,
+  });
+  const rows = [
+    ["12/1 실제 종가", () => won(m.current_close)],
+    ["12/2 이후 가정 종가", c => formattedClose(c.close), true],
+    ...["2개월", "1개월", "1주"].map((label, i) =>
+      [`${label} 거래량가중평균`, c => won(c.windows[i].vwap)]),
+    ["SKI 가중평균의 산술평균", c => won(c.average_price)],
+    [`2025년 말 ${won(m.anchor)}원 대비`, c => signed(c.change, 2)],
+    ["Peer 증감률", () => signed(m.peer_change, 2)],
+    ["평가주가", c => won(c.eval_price)],
+    ["최종 평가점수", c => pts(c.score), true],
+  ];
+  V.innerHTML = `
+    <div class="hero">
+      <div class="eyebrow">${koDate(m.eval_date)} 연말 평가 <span class="snapshot-badge">${koMonthDay(m.as_of)} 확정 일봉 기준</span></div>
+      <h2>종가별 연말 평가 시뮬레이션</h2>
+      <div class="hero-note">100점에 필요한 SK이노베이션 가정 종가는 <b>${formattedClose(target.close)}원</b>입니다.
+        ${koMonthDay(m.start_date)}부터 ${koMonthDay(m.eval_date)}까지 ${m.session_count}거래일에 같은 종가를 적용합니다.
+        SK이노베이션 거래량(${won(m.daily_volume)}주/일)과 Peer 8개사의 종가·거래량은 ${koMonthDay(m.as_of)} 확정 일봉 기준으로 고정했습니다.</div>
+    </div>
+    <div class="card">
+      <h3>가정 종가별 비교 <span class="sub">단위: 원, %, 점</span></h3>
+      <div class="tbl-wrap"><table>
+        <thead><tr><th scope="col">구분</th>${m.cases.map(c => `<th scope="col">${esc(c.label)}</th>`).join("")}</tr></thead>
+        <tbody>${rows.map(([label, value, bold]) => `<tr class="${bold ? "subject" : ""}">
+          <th scope="row">${esc(label)}</th>
+          ${m.cases.map(c => `<td class="num">${bold ? `<b>${value(c)}</b>` : value(c)}</td>`).join("")}
+        </tr>`).join("")}</tbody>
+      </table></div>
+      <p class="step-copy">100점 도달 종가는 평가주가 ${won(m.target_eval_price)}원에 맞춘 이론값이며, 소수 둘째 자리까지 표시했습니다. 1주는 최근 5거래일입니다.</p>
+    </div>`;
+}
+
 function renderScore(V, estimate = null) {
   const closeOnly = S.tab === "close-score" && !estimate;
   const projection = estimate?.projection;
@@ -1843,6 +1882,7 @@ function render() {
   const V = document.getElementById("view");
   if (S.tab === "close-score" && S.closeView === "year-end") return renderYearEndEstimate(V);
   if (S.tab === "close-score" && S.closeView === "year-end-daily") return renderScore(V, D.scenarios.year_end_daily);
+  if (S.tab === "close-score" && S.closeView === "simulation") return renderYearEndSimulation(V);
   if (S.tab === "score" || S.tab === "close-score") return renderScore(V);
   if (S.tab === "case") return renderCase(V);
   if (S.tab === "design") return renderDesign(V);

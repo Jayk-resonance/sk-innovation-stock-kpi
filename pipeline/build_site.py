@@ -544,6 +544,7 @@ YEAR_END_CUTOFF = date(2026, 12, 31)
 # 2026년 연말 추정에 적용. KRX 성탄절·연말 휴장.
 YEAR_END_CLOSED = (date(2026, 12, 25), YEAR_END_CUTOFF)
 YEAR_END_SESSION = date(2026, 12, 30)
+SIMULATION_AS_OF = date(2026, 12, 1)
 
 
 def _year_end_projection(prices, universe, calibration, as_of):
@@ -625,6 +626,66 @@ def build_daily_year_end_estimate(prices, universe, rules, calibration, as_of: d
     return detail
 
 
+def build_year_end_simulation(prices, universe, rules, calibration) -> dict:
+    """12/1 실적과 Peer를 고정해 SKI 종가별 연말 KPI를 비교한다."""
+    projected, sessions, known_calibration = _year_end_projection(prices, universe, calibration, SIMULATION_AS_OF)
+    subject = universe.subject.code
+    actual = [b for b in projected[subject] if b.day <= SIMULATION_AS_OF]
+    last = actual[-1]
+    end, mode, method = YEAR_END_SESSION, "최종", "B"
+    actions = known_calibration["corporate_actions"]
+    specs = rules["windows"][mode]
+
+    def scenario(close):
+        return {**projected, subject: actual + [
+            Bar(day, close, last.volume, close * last.volume) for day in sessions
+        ]}
+
+    flat = evaluate(projected, universe, rules, known_calibration, end, mode, method)
+    scale = rules["score_scale"]
+    anchor = flat.scores["V2"].anchor
+    target = price_for_points(scale, anchor, scale["max_points"])
+    base = base_adjusted_prices(projected, universe, rules, mode, method, actions)[subject]
+    factor = known_calibration.get("calibration_factor", 1.0)
+
+    weights = []
+    for spec in specs:
+        window = slice_spec_window(apply_corporate_actions(projected[subject], subject, actions), end, spec)
+        known = [b for b in window if b.day <= SIMULATION_AS_OF]
+        weights.append({
+            "spec": spec,
+            "actual_amount": sum(b.close * b.volume for b in known),
+            "actual_volume": sum(b.volume for b in known),
+            "future_volume": sum(b.volume for b in window if b.day > SIMULATION_AS_OF),
+        })
+    # SKI 산술평균은 가정 종가에 대해 선형. 평가 산식의 분모를 풀어 역산한다.
+    n = len(weights)
+    intercept = sum(w["actual_amount"] / (w["actual_volume"] + w["future_volume"]) for w in weights) / n
+    slope = sum(w["future_volume"] / (w["actual_volume"] + w["future_volume"]) for w in weights) / n
+    target_mean = target * (2 + flat.peer_change) / (factor + target / base)
+    target_close = (target_mean - intercept) / slope
+
+    cases = []
+    for label, close in (("보합", last.close), ("103,000원", 103000), ("108,000원", 108000),
+                         ("113,000원", 113000), ("100점 도달", target_close)):
+        series = scenario(close)
+        result = evaluate(series, universe, rules, known_calibration, end, mode, method)
+        windows = _window_details(apply_corporate_actions(series[subject], subject, actions), end, specs, method)
+        cases.append({
+            "label": label, "close": close, "windows": windows,
+            "average_price": result.subject_price / factor,
+            "change": (result.subject_price / factor) / anchor - 1,
+            "eval_price": result.eval_price, "score": result.scores["V2"].value,
+        })
+    return {
+        "as_of": SIMULATION_AS_OF.isoformat(), "start_date": sessions[0].isoformat(),
+        "eval_date": end.isoformat(), "session_count": len(sessions),
+        "current_close": last.close, "daily_volume": last.volume, "anchor": anchor,
+        "base_price": base, "peer_change": flat.peer_change, "factor": factor,
+        "target_eval_price": target, "scale": scale, "weights": weights, "cases": cases,
+    }
+
+
 def build_scenarios(prices: dict[str, list[Bar]], universe: Universe, rules: dict, calibration: dict) -> dict:
     """Case 시뮬레이션·점수 시계열 및 전일 기준 탭의 고정/일별 연말 추정.
 
@@ -648,7 +709,9 @@ def build_scenarios(prices: dict[str, list[Bar]], universe: Universe, rules: dic
             "year_end_flat": build_year_end_estimate(prices, universe, rules, calibration)
             if as_of >= YEAR_END_AS_OF else None,
             "year_end_daily": build_daily_year_end_estimate(prices, universe, rules, calibration, as_of)
-            if as_of >= YEAR_END_AS_OF else None}
+            if as_of >= YEAR_END_AS_OF else None,
+            "year_end_simulation": build_year_end_simulation(prices, universe, rules, calibration)
+            if as_of >= SIMULATION_AS_OF else None}
 
 
 def build_bars(prices: dict[str, list[Bar]]) -> dict:
