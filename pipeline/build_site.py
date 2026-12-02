@@ -229,7 +229,7 @@ def _window_details(bars, end, specs, method, ranges=None, as_of=None) -> list[d
     return rows
 
 
-def _mode_detail(prices, universe, rules, calibration, eval_date, mode, method) -> dict:
+def _mode_detail(prices, universe, rules, calibration, eval_date, mode, method, actual_through=None) -> dict:
     """한 평가시점·한 방식의 산출 전 과정.
 
     잠정과 최종을 나란히 놓고 어디서 갈라지는지 보려면 윈도우별 VWAP 까지
@@ -243,7 +243,8 @@ def _mode_detail(prices, universe, rules, calibration, eval_date, mode, method) 
 
     def windows(code, anchor_date, window_ranges=None):
         bars = apply_corporate_actions(prices[code], code, actions)
-        return _window_details(bars, anchor_date, specs, method, window_ranges)
+        return _window_details(bars, anchor_date, specs, method, window_ranges,
+                               as_of=actual_through if anchor_date == eval_date else None)
 
     subject_bars = apply_corporate_actions(prices[subject], subject, actions)
     subject_by_day = {bar.day: bar for bar in subject_bars}
@@ -540,22 +541,29 @@ def build_latest(
 
 YEAR_END_AS_OF = date(2026, 11, 26)
 YEAR_END_CUTOFF = date(2026, 12, 31)
-# 2026년의 이 고정 시나리오에만 적용. KRX 성탄절·연말 휴장.
+# 2026년 연말 추정에 적용. KRX 성탄절·연말 휴장.
 YEAR_END_CLOSED = (date(2026, 12, 25), YEAR_END_CUTOFF)
+YEAR_END_SESSION = date(2026, 12, 30)
+
+
+def _year_end_projection(prices, universe, calibration, as_of):
+    candidates = (as_of + timedelta(days=n) for n in range(1, (YEAR_END_CUTOFF - as_of).days + 1))
+    sessions = [day for day in candidates if day.weekday() < 5 and day not in YEAR_END_CLOSED]
+    actions = [a for a in calibration.get("corporate_actions") or [] if a["effective_date"] <= as_of]
+    return flat_projection_prices(prices, universe, as_of, sessions), sessions, {
+        **calibration, "corporate_actions": actions,
+    }
 
 
 def build_year_end_estimate(prices, universe, rules, calibration) -> dict:
     """11/26 확정 봉을 반복해 만든 2026년말 보합 추정. 실적 시계열과 분리한다."""
     as_of = YEAR_END_AS_OF
     start = as_of + timedelta(days=1)
-    candidates = (as_of + timedelta(days=n) for n in range(1, (YEAR_END_CUTOFF - as_of).days + 1))
-    sessions = [day for day in candidates if day.weekday() < 5 and day not in YEAR_END_CLOSED]
+    projected, sessions, fixed_calibration = _year_end_projection(prices, universe, calibration, as_of)
     end = sessions[-1]
-    projected = flat_projection_prices(prices, universe, as_of, sessions)
     method, mode = "B", "최종"
     specs = rules["windows"][mode]
-    actions = [a for a in calibration.get("corporate_actions") or [] if a["effective_date"] <= as_of]
-    fixed_calibration = {**calibration, "corporate_actions": actions}
+    actions = fixed_calibration["corporate_actions"]
     result = evaluate(projected, universe, rules, fixed_calibration, end, mode, method)
     now = adjusted_prices(projected, universe, end, specs, method, actions)
     base = base_adjusted_prices(projected, universe, rules, mode, method, actions)
@@ -596,8 +604,29 @@ def build_year_end_estimate(prices, universe, rules, calibration) -> dict:
     }
 
 
+def build_daily_year_end_estimate(prices, universe, rules, calibration, as_of: date) -> dict:
+    """최신 2026년 확정 일봉 이후만 가정으로 채우고, 오늘의 점수와 같은 방식으로 산출한다."""
+    as_of = min(as_of, YEAR_END_SESSION)
+    projected, sessions, known_calibration = _year_end_projection(prices, universe, calibration, as_of)
+    detail = _mode_detail(projected, universe, rules, known_calibration, YEAR_END_SESSION,
+                          "최종", rules["vwap_primary"], actual_through=as_of)
+    detail["contribution"] = _score_contribution(detail)
+    actual = {code: next(b for b in bars if b.day == as_of) for code, bars in projected.items()}
+    for group in detail["groups"].values():
+        for mem in group["members"]:
+            mem["assumed_close"] = actual[mem["code"]].close
+    subject = actual[universe.subject.code]
+    detail["projection"] = {
+        "as_of": as_of.isoformat(),
+        "trading_dates": [day.isoformat() for day in sessions],
+        "subject_close": subject.close,
+        "subject_volume": subject.volume,
+    }
+    return detail
+
+
 def build_scenarios(prices: dict[str, list[Bar]], universe: Universe, rules: dict, calibration: dict) -> dict:
-    """Case 시뮬레이션·점수 시계열 및 전일 기준 탭의 고정 연말 추정.
+    """Case 시뮬레이션·점수 시계열 및 전일 기준 탭의 고정/일별 연말 추정.
 
     목표 역산·Peer 기여도·민감도는 탭2 소속이라 `build_latest()` 의 `_mode_detail`
     쪽에 이미 실려 있다(PLAN.md §6 "1·2·3번은 탭2, 4·5번은 탭3").
@@ -617,6 +646,8 @@ def build_scenarios(prices: dict[str, list[Bar]], universe: Universe, rules: dic
     return {"as_of": as_of.isoformat(), "matrix": matrix, "remaining_paths": paths,
             "timeseries": timeseries, "events": events,
             "year_end_flat": build_year_end_estimate(prices, universe, rules, calibration)
+            if as_of >= YEAR_END_AS_OF else None,
+            "year_end_daily": build_daily_year_end_estimate(prices, universe, rules, calibration, as_of)
             if as_of >= YEAR_END_AS_OF else None}
 
 

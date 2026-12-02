@@ -85,6 +85,13 @@ function currentView() {
   return visibleViews().find(v => v.key === S.evalKey) || visibleViews()[0];
 }
 
+function closeScoreTabs() {
+  const views = [["today", "오늘의 점수"]];
+  if (D.scenarios.year_end_flat) views.push(["year-end", "연말 추정"]);
+  if (D.scenarios.year_end_daily) views.push(["year-end-daily", "연말 추정 (Daily)"]);
+  return views;
+}
+
 function readHash() {
   const [tab, rawSub] = location.hash.slice(1).split("/");
   let sub = rawSub;
@@ -92,7 +99,7 @@ function readHash() {
   try { sub = rawSub && decodeURIComponent(rawSub); } catch (e) { /* 잘못된 인코딩은 무시 */ }
   S.tab = visibleMainTabs().some(t => t.key === tab) ? tab : "score";
   if (S.tab === "score") S.evalKey = visibleViews().some(v => v.key === sub) ? sub : "today";
-  if (S.tab === "close-score") S.closeView = D.scenarios.year_end_flat && sub === "year-end" ? sub : "today";
+  if (S.tab === "close-score") S.closeView = closeScoreTabs().some(([key]) => key === sub) ? sub : "today";
 }
 
 async function init() {
@@ -122,7 +129,7 @@ async function init() {
 function pushHash() {
   location.hash = S.tab === "score"
     ? `${S.tab}/${encodeURIComponent(S.evalKey)}`
-    : S.tab === "close-score" && S.closeView === "year-end" ? "close-score/year-end" : S.tab;
+    : S.tab === "close-score" && S.closeView !== "today" ? `close-score/${S.closeView}` : S.tab;
 }
 
 function setMobileNavOpen(open) {
@@ -183,9 +190,7 @@ function renderMainNav() {
 function renderSubtabs() {
   const el = document.getElementById("subtabs");
   if (S.tab === "close-score") {
-    const views = [["today", "오늘의 점수"]];
-    if (D.scenarios.year_end_flat) views.push(["year-end", "연말 추정"]);
-    el.innerHTML = views.map(([key, label]) => `
+    el.innerHTML = closeScoreTabs().map(([key, label]) => `
       <button class="tab${S.closeView === key ? " active" : ""}"${S.closeView === key ? ' aria-current="page"' : ""} data-close-view="${key}">${label}</button>`
     ).join("");
     el.querySelectorAll("[data-close-view]").forEach(b =>
@@ -344,12 +349,13 @@ function subjectTable(m, weighted = true, friendlyDates = false) {
   const dailyLabel = m.method === "B"
     ? "1일 거래량가중평균 주가 (종가 × 거래량 기준)"
     : "1일 거래량가중평균 주가 (실제 거래대금 기준)";
-  const latestLabel = friendlyDates ? koMonthDay(m.eval_date) : "평가일";
+  const latestLabel = m.projection ? "연말 추정" : friendlyDates ? koMonthDay(m.eval_date) : "평가일";
   const baseLabel = friendlyDates ? `${String(D.latest.base_date).slice(0, 4)}년末` : "기준일";
   const rows = m.windows_now.map((w, i) => {
     const base = m.windows_base[i];
     const chg = w.vwap / base.vwap - 1;
-    return `<tr><td>${esc(windowSpecLabel(w))} ${unit}</td>
+    const mix = m.projection ? ` · 실적 ${w.actual_days}일 / 가정 ${w.projected_days}일` : "";
+    return `<tr><td>${esc(windowSpecLabel(w))} ${unit}${mix}</td>
       <td class="num">${won(w.vwap)}원</td>
       <td class="num">${won(base.vwap)}원</td>
       <td class="num ${dirClass(chg)}">${signed(chg)}</td></tr>`;
@@ -394,9 +400,12 @@ function subjectPriceChart(m, name = "SK이노베이션", mode = "daily") {
   lo -= pad; hi += pad;
   const x = i => P.l + i / (points.length - 1) * (W - P.l - P.r);
   const y = value => P.t + (hi - value) / (hi - lo) * (H - P.t - P.b);
-  const pathFor = key => {
+  const cutoffIndex = m.projection ? points.findIndex(p => p.date === m.projection.as_of) : -1;
+  const hasProjection = cutoffIndex >= 0 && cutoffIndex < points.length - 1;
+  const pathFor = (key, start = 0, end = points.length) => {
     let d = "", drawing = false;
     points.forEach((p, i) => {
+      if (i < start || i >= end) return;
       if (p[key] == null) { drawing = false; return; }
       d += `${drawing ? "L" : "M"}${x(i).toFixed(1)} ${y(p[key]).toFixed(1)} `;
       drawing = true;
@@ -410,10 +419,13 @@ function subjectPriceChart(m, name = "SK이노베이션", mode = "daily") {
   const ticks = [0, baseIndex, points.length - 1].filter((v, i, a) => a.indexOf(v) === i).map(i =>
     `<text x="${x(i).toFixed(1)}" y="${H - 8}" text-anchor="middle" font-size="10.5" fill="${tok("--muted")}">${esc(koMonthDay(points[i].date))}</text>`
   ).join("");
-  const paths = series.map(s => `<path d="${pathFor(s.key)}" fill="none" stroke="${tok(s.color)}" stroke-width="${s.width}" stroke-linejoin="round" stroke-linecap="round"/>`).join("");
+  const line = (s, d, dash = "") => `<path d="${d}" fill="none" stroke="${tok(s.color)}" stroke-width="${s.width}" stroke-linejoin="round" stroke-linecap="round"${dash}/>`;
+  const paths = series.map(s => hasProjection
+    ? line(s, pathFor(s.key, 0, cutoffIndex + 1)) + line(s, pathFor(s.key, cutoffIndex), ' stroke-dasharray="5 4"')
+    : line(s, pathFor(s.key))).join("");
   const dots = series.map(s => `<circle class="subject-chart-dot" data-chart-key="${s.key}" r="4" fill="${tok(s.color)}"/>`).join("");
   const legend = series.map(s => `<span><i style="background:${tok(s.color)}"></i>${esc(s.label)}</span>`).join("");
-  return `<div class="subject-price-chart" data-subject-chart="${data}" data-subject-range="${esc(JSON.stringify({ lo, hi }))}" data-subject-mode="${mode}" data-subject-method="${esc(m.method)}">
+  return `<div class="subject-price-chart" data-subject-chart="${data}" data-subject-range="${esc(JSON.stringify({ lo, hi }))}" data-subject-mode="${mode}" data-subject-method="${esc(m.method)}"${hasProjection ? ` data-actual-through="${esc(m.projection.as_of)}"` : ""}>
     <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${esc(name)} ${esc(series.map(s => s.label).join(', '))} 추이">
       <line x1="${P.l}" y1="${y(lo).toFixed(1)}" x2="${W - P.r}" y2="${y(lo).toFixed(1)}" stroke="${tok("--grid")}"/>
       <line x1="${P.l}" y1="${y(hi).toFixed(1)}" x2="${W - P.r}" y2="${y(hi).toFixed(1)}" stroke="${tok("--grid")}"/>
@@ -426,14 +438,14 @@ function subjectPriceChart(m, name = "SK이노베이션", mode = "daily") {
       <rect class="subject-chart-hit" x="${P.l}" y="${P.t}" width="${W - P.l - P.r}" height="${H - P.t - P.b}" fill="transparent"/>
       ${ticks}
     </svg>
-    <div class="subject-chart-legend">${legend}</div>
+    <div class="subject-chart-legend">${legend}${hasProjection ? "<span>실선: 실적 · 점선: 가정</span>" : ""}</div>
     ${mode === "close" ? `<div class="subject-chart-tooltip subject-chart-readout">
       <b>${koMonthDay(last.date)}</b><span>단순 종가 <strong>${won(last.close)}원</strong></span>
     </div>` : '<div class="subject-chart-tooltip" hidden></div>'}
     <div class="mini-chart-meta">
       <span>${koMonthDay(first.date)} <b>단순 ${won(first.close)}원</b></span>
       <span>${String(D.latest.base_date).slice(0,4)}년末 <b>단순 ${won(basePoint.close)}원</b></span>
-      <span>${koMonthDay(last.date)} <b>단순 ${won(last.close)}원</b></span>
+      <span>${koMonthDay(last.date)}${hasProjection ? " 가정" : ""} <b>단순 ${won(last.close)}원</b></span>
     </div>
   </div>`;
 }
@@ -458,7 +470,8 @@ function bindSubjectPriceCharts(root) {
     const tip = chart.querySelector(".subject-chart-tooltip"), W = 920, H = 250, P = { l: 46, r: 22, t: 20, b: 30 };
     const fixedReadout = chart.dataset.subjectMode === "close";
     const renderReadout = p => {
-      tip.innerHTML = `<b>${koMonthDay(p.date)}</b>${series.map(s => `<span>${esc(s.label)} <strong>${p[s.key] == null ? "계산 시작 전" : `${won(p[s.key])}원`}</strong></span>`).join("")}`;
+      const assumed = chart.dataset.actualThrough && p.date > chart.dataset.actualThrough;
+      tip.innerHTML = `<b>${koMonthDay(p.date)}${assumed ? " 가정" : ""}</b>${series.map(s => `<span>${esc(s.label)} <strong>${p[s.key] == null ? "계산 시작 전" : `${won(p[s.key])}원`}</strong></span>`).join("")}`;
     };
     const show = event => {
       const rect = svg.getBoundingClientRect();
@@ -560,9 +573,12 @@ function peerPopover(mem, m) {
   if (!mem.windows_now?.length || !mem.code) return "";
   const values = mem.windows_now.map(w => won(w.vwap));
   const baseRanges = mem.windows_base.map(w => windowSpecLabel(w)).join(" · ");
+  const projected = m.projection?.trading_dates.length ? {
+    dates: m.projection.trading_dates, close: mem.assumed_close,
+  } : null;
   return `<div class="peer-popover" role="tooltip">
-    <div class="peer-pop-head"><b>${esc(mem.name)}</b><span>${koMonthDay(m.eval_date)} 기준 · 종가 추이</span></div>
-    ${miniCloseChart(mem.code, mem.name, true, m.eval_date)}
+    <div class="peer-pop-head"><b>${esc(mem.name)}</b><span>${m.projection ? "연말 추정" : `${koMonthDay(m.eval_date)} 기준`} · 종가 추이</span></div>
+    ${miniCloseChart(mem.code, mem.name, true, m.projection?.as_of || m.eval_date, projected)}
     <div class="peer-calc-title">거래량가중평균의 산술평균</div>
     <div class="peer-window-values">
       ${mem.windows_now.map(w => `<span><small>${esc(windowSpecLabel(w))}</small><b>${won(w.vwap)}원</b></span>`).join("")}
@@ -613,6 +629,7 @@ function peerCriteriaPopover(t) {
  *  그룹 평균이 실제로 점수에 들어가는 값이다. */
 function peerSection(m, interactive = false) {
   const priceLabel = m.method === "close" ? "종가" : "평가주가";
+  const referenceLabel = m.projection ? "연말 추정 주가" : `${koMonthDay(m.eval_date)} ${priceLabel}`;
   const grp = (name) => {
     const g = m.groups[name];
     return `<div class="peer-grp">
@@ -623,7 +640,7 @@ function peerSection(m, interactive = false) {
              <span class="peer-price-compare">
                <span><small>${String(D.latest.base_date).slice(0,4)}년末 ${priceLabel}</small><b>${won(mem.base_price)}원</b></span>
                <i aria-hidden="true">→</i>
-               <span><small>${koMonthDay(m.eval_date)} ${priceLabel}</small><b>${won(mem.price)}원</b></span>
+               <span><small>${referenceLabel}</small><b>${won(mem.price)}원</b></span>
              </span>
              <span class="${dirClass(mem.change)}">${signed(mem.change)}</span>
              ${peerPopover(mem, m)}
@@ -1066,11 +1083,12 @@ function renderYearEndEstimate(V) {
     </div>`;
 }
 
-function renderScore(V) {
-  const closeOnly = S.tab === "close-score";
-  const view = closeOnly ? D.latest.views.find(v => v.key === "today") : currentView();
-  if (view.key !== "today" && !view.snapshot) return renderHistoricalScore(V, view);
-  const result = closeOnly ? D.latest.close_evaluation : view.modes["최종"];
+function renderScore(V, estimate = null) {
+  const closeOnly = S.tab === "close-score" && !estimate;
+  const projection = estimate?.projection;
+  const view = estimate ? null : closeOnly ? D.latest.views.find(v => v.key === "today") : currentView();
+  if (!estimate && view.key !== "today" && !view.snapshot) return renderHistoricalScore(V, view);
+  const result = estimate || (closeOnly ? D.latest.close_evaluation : view.modes["최종"]);
   const baseline = closeOnly ? "close" : "V2";
   const score = result.scores[baseline];
   const marks = result.score_marks[baseline];
@@ -1079,12 +1097,19 @@ function renderScore(V) {
 
   V.innerHTML = `
     <div class="hero">
-      <div class="eyebrow">${koDate(view.date)} 기준${view.snapshot ? ' <span class="snapshot-badge">고정 스냅샷</span>' : ""}</div>
+      <div class="eyebrow">${projection
+        ? `${koDate(result.eval_date)} 연말 추정 <span class="snapshot-badge">${koMonthDay(projection.as_of)} 확정 일봉 기준</span>`
+        : `${koDate(view.date)} 기준${view.snapshot ? ' <span class="snapshot-badge">고정 스냅샷</span>' : ""}`}</div>
       <div class="score-main">
         <b>${pts(score.value)}</b><span class="unit">점</span>
-        <span class="raw">평가 주가 ${won(result.eval_price)}원</span>
+        <span class="raw">${projection ? "추정 " : ""}평가 주가 ${won(result.eval_price)}원</span>
       </div>
       ${scoreGauge(marks, score.value)}
+      ${projection ? `<div class="hero-note">${koMonthDay(projection.as_of)}까지 실제 KIS 확정 일봉을 사용했습니다.
+        ${projection.trading_dates.length
+          ? `이후 <b>${projection.trading_dates.length}거래일</b>에는 SK이노베이션과 Peer 각 종목의 기준일 종가와 거래량을 그대로 적용했습니다.
+            SK이노베이션 가정: <b>${won(projection.subject_close)}원 · ${won(projection.subject_volume)}주/일</b>.`
+          : "연말 마지막 거래일까지 실제 일봉을 반영했습니다."}</div>` : ""}
       ${closeOnly ? `<div class="hero-note">종가 기준 참고 점수 · 40점 기준 <b>${won(score.anchor)}원</b>과 점수 구간은 기존 주가 평가와 같습니다.
         <a href="#score/today" data-score-compare>같은 거래일의 주가 평가 ${pts(view.modes["최종"].scores.V2.value)}점 보기</a></div>` : ""}
       <div class="indexed-formula">
@@ -1817,6 +1842,7 @@ function renderDesign(V) {
 function render() {
   const V = document.getElementById("view");
   if (S.tab === "close-score" && S.closeView === "year-end") return renderYearEndEstimate(V);
+  if (S.tab === "close-score" && S.closeView === "year-end-daily") return renderScore(V, D.scenarios.year_end_daily);
   if (S.tab === "score" || S.tab === "close-score") return renderScore(V);
   if (S.tab === "case") return renderCase(V);
   if (S.tab === "design") return renderDesign(V);

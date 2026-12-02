@@ -13,7 +13,7 @@ from core.scenarios import (
     target_price,
 )
 from core.schema import Bar
-from pipeline.build_site import build_year_end_estimate
+from pipeline.build_site import build_daily_year_end_estimate, build_year_end_estimate
 
 EVAL_DATE = date(2026, 7, 15)
 
@@ -161,3 +161,40 @@ def test_year_end_scenario_does_not_follow_later_daily_updates(prices, universe,
     missing = {**known, universe.peers[0].code: known[universe.peers[0].code][:-1]}
     with pytest.raises(ValueError, match=f"{universe.peers[0].code} {as_of}"):
         flat_projection_prices(missing, universe, as_of, [future])
+
+
+def test_daily_year_end_estimate_replaces_assumptions_with_latest_actual_bar(prices, universe, rules, calibration):
+    cutoff = date(2026, 11, 26)
+    newer = date(2026, 11, 27)
+    known = {code: [b for b in bars if b.day <= cutoff] for code, bars in prices.items()}
+    fixed = build_year_end_estimate(known, universe, rules, calibration)
+    daily = build_daily_year_end_estimate(known, universe, rules, calibration, cutoff)
+    assert daily["scores"] == fixed["scores"]
+    assert daily["eval_price"] == fixed["eval_price"]
+
+    subject = universe.subject.code
+    extended = {code: bars + [Bar(newer, bars[-1].close + (10000 if code == subject else 1000),
+                                  bars[-1].volume * 2, bars[-1].trading_value * 2)]
+                for code, bars in known.items()}
+    updated = build_daily_year_end_estimate(extended, universe, rules, calibration, newer)
+    assert updated["projection"]["as_of"] == "2026-11-27"
+    assert updated["projection"]["trading_dates"] == fixed["trading_dates"][1:]
+    assert updated["projection"]["subject_close"] == extended[subject][-1].close
+    assert updated["projection"]["subject_volume"] == extended[subject][-1].volume
+    assert [w["vwap"] for w in updated["windows_now"][1:]] == [extended[subject][-1].close] * 2
+    assert (updated["windows_now"][0]["actual_days"], updated["windows_now"][0]["projected_days"]) == (20, 22)
+    assert updated["scores"]["V2"]["value"] != daily["scores"]["V2"]["value"]
+    assert build_year_end_estimate(extended, universe, rules, calibration) == fixed
+
+
+def test_daily_estimate_uses_only_actuals_after_year_end(prices, universe, rules, calibration):
+    cutoff = date(2026, 11, 26)
+    fixed = build_year_end_estimate(prices, universe, rules, calibration)
+    sessions = [date.fromisoformat(day) for day in fixed["trading_dates"]]
+    complete = flat_projection_prices(prices, universe, cutoff, sessions)
+    newer = {code: bars + [Bar(date(2027, 1, 4), 1, 1, 1)] for code, bars in complete.items()}
+    estimate = build_daily_year_end_estimate(newer, universe, rules, calibration, date(2027, 1, 4))
+    assert estimate["projection"]["as_of"] == estimate["eval_date"] == "2026-12-30"
+    assert estimate["projection"]["trading_dates"] == []
+    assert all(w["projected_days"] == 0 for w in estimate["windows_now"])
+    assert estimate["eval_price"] == fixed["eval_price"]
