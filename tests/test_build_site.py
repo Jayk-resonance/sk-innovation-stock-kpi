@@ -181,6 +181,20 @@ def test_december_committee_snapshot_matches_november_26_today_view(prices, univ
     assert snapshot["modes"] == original["modes"]
 
 
+def test_december_board_snapshot_stays_at_november_30(prices, universe, rules, calibration):
+    cutoff = date(2026, 11, 30)
+    through_cutoff = {code: [bar for bar in bars if bar.day <= cutoff] for code, bars in prices.items()}
+    original = build_latest(through_cutoff, universe, rules, calibration)["views"][0]
+    payload = build_latest(prices, universe, rules, calibration)
+    board = next(view for view in payload["views"] if view["key"] == "12월-최종평가-이사회")
+
+    assert payload["as_of"] > cutoff.isoformat()
+    assert board["snapshot"] is True
+    assert board["official_mode"] == original["official_mode"] == "최종"
+    assert board["date"] == original["date"] == cutoff.isoformat()
+    assert board["modes"] == original["modes"]
+
+
 def test_h1_zero_score_surfaces_with_raw(prices, universe, rules, calibration):
     """0점으로 잘린 사실과 원값이 함께 실려야 한다."""
     payload = build_latest(prices, universe, rules, calibration)
