@@ -1,0 +1,111 @@
+{
+  "collected_at": "2026-12-11T07:04:11.095772+09:00",
+  "source": "PlayMCP KIS unadjusted finalized daily history (inquire-daily-itemchartprice)",
+  "basis": "KIS finalized daily bar including after-hours/NXT-integrated volume and trading value",
+  "request_ids": {
+    "D": {
+      "096770": "req_35e56888-6ad2-426c-97a0-4052b172a34b",
+      "051910": "req_d256ab26-bb71-4820-a718-a47a01111b44",
+      "010950": "req_198ae199-bea8-4e2e-bb82-98ba30901643",
+      "011170": "req_6d587b58-6ffc-4dbf-bf8a-71b330823523",
+      "047050": "req_e1c12d10-728f-4276-acf2-71d6726ec89b",
+      "373220": "req_34384c51-a526-40e7-9814-6aeb4b9892be",
+      "006400": "req_904a31a8-133d-442b-932b-405a80fde9af",
+      "247540": "req_2b5671e9-b0bd-411c-95a9-5027546f6d7e",
+      "003670": "req_37dc68be-252f-47f6-bc28-5afc43cba58a",
+      "006650": "req_f5e1949b-ef31-4e4c-8f35-d598104ddc54",
+      "004690": "req_e257b67a-04f4-4ceb-88e0-c74a1f7ae78b"
+    },
+    "M": {
+      "096770": "req_77edbd3b-986b-445b-a8be-56267b178c44",
+      "051910": "req_2e78f778-f577-4b47-826a-b0c1c87a7f0d",
+      "010950": "req_e1a1c31d-35e2-4840-a379-1717c1c06fe5",
+      "011170": "req_07cdc0ef-70ad-4802-9882-580d886da726",
+      "047050": "req_f8933679-814e-4163-ac60-058552ac8d41",
+      "373220": "req_833d4da4-27f7-464a-92ca-7e8ca11e25fd",
+      "006400": "req_3b91e49a-92bf-4c2f-bd67-a14be064a5b1",
+      "247540": "req_79ef97ac-0839-41f6-b48c-eab56f1e6885",
+      "003670": "req_f63e15d3-d07d-4b58-b682-3c89f320d214"
+    }
+  },
+  "prices": [
+    {
+      "code": "096770",
+      "date": "2026-12-10",
+      "close": 98800,
+      "volume": 433393,
+      "trading_value": 43079652300
+    },
+    {
+      "code": "051910",
+      "date": "2026-12-10",
+      "close": 260000,
+      "volume": 249073,
+      "trading_value": 65249714250
+    },
+    {
+      "code": "010950",
+      "date": "2026-12-10",
+      "close": 103300,
+      "volume": 287711,
+      "trading_value": 29931596700
+    },
+    {
+      "code": "011170",
+      "date": "2026-12-10",
+      "close": 49600,
+      "volume": 136831,
+      "trading_value": 6882027000
+    },
+    {
+      "code": "047050",
+      "date": "2026-12-10",
+      "close": 55300,
+      "volume": 1543097,
+      "trading_value": 85836724200
+    },
+    {
+      "code": "373220",
+      "date": "2026-12-10",
+      "close": 340000,
+      "volume": 328713,
+      "trading_value": 111912225250
+    },
+    {
+      "code": "006400",
+      "date": "2026-12-10",
+      "close": 473000,
+      "volume": 949647,
+      "trading_value": 449090534000
+    },
+    {
+      "code": "247540",
+      "date": "2026-12-10",
+      "close": 99000,
+      "volume": 811611,
+      "trading_value": 80257686450
+    },
+    {
+      "code": "003670",
+      "date": "2026-12-10",
+      "close": 188400,
+      "volume": 369934,
+      "trading_value": 70031328600
+    },
+    {
+      "code": "006650",
+      "date": "2026-12-10",
+      "close": 87800,
+      "volume": 133233,
+      "trading_value": 11656459400
+    },
+    {
+      "code": "004690",
+      "date": "2026-12-10",
+      "close": 152100,
+      "volume": 14423,
+      "trading_value": 2235984250
+    }
+  ],
+  "shares": []
+}
