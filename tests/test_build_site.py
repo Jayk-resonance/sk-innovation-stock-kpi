@@ -181,18 +181,21 @@ def test_december_committee_snapshot_matches_november_26_today_view(prices, univ
     assert snapshot["modes"] == original["modes"]
 
 
-def test_december_board_snapshot_stays_at_november_30(prices, universe, rules, calibration):
-    cutoff = date(2026, 11, 30)
+@pytest.mark.parametrize("key, cutoff", [
+    ("12월-최종평가-이사회", date(2026, 11, 30)),
+    ("snapshot-1214", date(2026, 12, 14)),
+])
+def test_fixed_snapshot_matches_original_today(prices, universe, rules, calibration, key, cutoff):
     through_cutoff = {code: [bar for bar in bars if bar.day <= cutoff] for code, bars in prices.items()}
     original = build_latest(through_cutoff, universe, rules, calibration)["views"][0]
     payload = build_latest(prices, universe, rules, calibration)
-    board = next(view for view in payload["views"] if view["key"] == "12월-최종평가-이사회")
+    snapshot = next(view for view in payload["views"] if view["key"] == key)
 
     assert payload["as_of"] > cutoff.isoformat()
-    assert board["snapshot"] is True
-    assert board["official_mode"] == original["official_mode"] == "최종"
-    assert board["date"] == original["date"] == cutoff.isoformat()
-    assert board["modes"] == original["modes"]
+    assert snapshot["snapshot"] is True
+    assert snapshot["official_mode"] == original["official_mode"] == "최종"
+    assert snapshot["date"] == original["date"] == cutoff.isoformat()
+    assert snapshot["modes"] == original["modes"]
 
 
 def test_h1_zero_score_surfaces_with_raw(prices, universe, rules, calibration):
