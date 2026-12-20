@@ -1,0 +1,134 @@
+{
+  "source": "PlayMCP KIS unadjusted finalized daily history (inquire-daily-itemchartprice)",
+  "basis": "KIS finalized daily bar including after-hours/NXT-integrated volume and trading value",
+  "reason": "Two independent fresh dated KIS responses agree on revised closes. Volume and trading value did not change. All nine KPI closes and month-to-date totals reconcile exactly with fresh KIS monthly bars; candidate tickers use two fresh daily responses.",
+  "prices": [
+    {
+      "code": "096770",
+      "date": "2026-12-18",
+      "close": 92000,
+      "volume": 444791,
+      "trading_value": 40967526700
+    },
+    {
+      "code": "051910",
+      "date": "2026-12-18",
+      "close": 267000,
+      "volume": 196077,
+      "trading_value": 52437433250
+    },
+    {
+      "code": "011170",
+      "date": "2026-12-18",
+      "close": 52600,
+      "volume": 90120,
+      "trading_value": 4748762300
+    },
+    {
+      "code": "047050",
+      "date": "2026-12-18",
+      "close": 49950,
+      "volume": 2268627,
+      "trading_value": 113337949200
+    },
+    {
+      "code": "373220",
+      "date": "2026-12-18",
+      "close": 352500,
+      "volume": 290558,
+      "trading_value": 102663602500
+    },
+    {
+      "code": "006400",
+      "date": "2026-12-18",
+      "close": 470000,
+      "volume": 352544,
+      "trading_value": 166313139750
+    },
+    {
+      "code": "247540",
+      "date": "2026-12-18",
+      "close": 99200,
+      "volume": 330768,
+      "trading_value": 33075175350
+    },
+    {
+      "code": "003670",
+      "date": "2026-12-18",
+      "close": 183300,
+      "volume": 193047,
+      "trading_value": 35414458700
+    },
+    {
+      "code": "006650",
+      "date": "2026-12-18",
+      "close": 85900,
+      "volume": 24141,
+      "trading_value": 2088486750
+    },
+    {
+      "code": "004690",
+      "date": "2026-12-18",
+      "close": 146900,
+      "volume": 12572,
+      "trading_value": 1853707450
+    }
+  ],
+  "request_ids": {
+    "247540": {
+      "first_daily": "req_dbc84ed0-8382-48d4-8a1b-4b7a3842b52e",
+      "second_daily": "req_4ea703ca-4d4a-4bce-a93a-201293de2e62",
+      "monthly": "req_ee85bdc0-982e-4589-b8bc-7c6988783dae"
+    },
+    "373220": {
+      "first_daily": "req_6bd04b97-4cdd-4850-9010-ba0857ad152a",
+      "second_daily": "req_a055ba36-c32a-407f-8cf2-764118717df6",
+      "monthly": "req_d709864c-7a8c-42a8-8dd5-84ed72e56557"
+    },
+    "096770": {
+      "first_daily": "req_37398592-7db9-40c7-b4b5-b35282b3b18f",
+      "second_daily": "req_06c1ac3c-230c-41fa-b04f-8b59c31eadef",
+      "monthly": "req_84cb5ddd-a63d-4247-be75-e161f5a6ddbc"
+    },
+    "051910": {
+      "first_daily": "req_268eb345-0978-4b89-ba5b-5116c34f5068",
+      "second_daily": "req_19204262-16b9-44e7-a5a9-746bf67065b1",
+      "monthly": "req_2acce66f-3a53-41f5-8bce-e4cc37b387fe"
+    },
+    "010950": {
+      "first_daily": "req_df6bd1c8-115d-4a03-a0da-e72166b452bd",
+      "second_daily": "req_e8422a80-5041-4db8-a04a-23203f911355",
+      "monthly": "req_a063e385-4566-453c-ba8e-47a42f25caca"
+    },
+    "011170": {
+      "first_daily": "req_5eb8dcf5-fac9-4927-b536-fda7b3f5067e",
+      "second_daily": "req_27b07482-e92c-464f-aa2c-3476305c11d6",
+      "monthly": "req_7ed44eb2-79d4-4637-95a5-09a2a1ce67aa"
+    },
+    "047050": {
+      "first_daily": "req_7941f3bf-5205-4649-9f31-43e5c2c03b9e",
+      "second_daily": "req_3e384380-70c9-431b-9c2d-3a314d0dbdc5",
+      "monthly": "req_9dd02274-206d-4785-b846-b3eff691a809"
+    },
+    "006400": {
+      "first_daily": "req_4389f406-6b16-45bc-aaf1-fde4c12b1ad9",
+      "second_daily": "req_17d1f441-112a-4a4b-aa97-8e0634f655b6",
+      "monthly": "req_e6c54036-558a-4fe9-8b46-dd33a008f990"
+    },
+    "003670": {
+      "first_daily": "req_db1c2455-ced0-4ff2-ab2c-2eff849e851a",
+      "second_daily": "req_e550393f-d23c-47f7-ae1c-df151b69240b",
+      "monthly": "req_c16c6b2a-f26d-487b-b864-0574a521cdf1"
+    },
+    "006650": {
+      "first_daily": "req_442859c6-ce9b-428f-ae23-feae0f66510d",
+      "second_daily": "req_d0df3b30-3115-4e4f-9c3c-610869c01a58"
+    },
+    "004690": {
+      "first_daily": "req_366e1130-6fc5-45e8-a3aa-92e86e2e4110",
+      "second_daily": "req_447bcdcb-68f0-42f7-940f-1d996a36955e"
+    }
+  },
+  "collected_at": "2026-12-21T07:01:54.406285+09:00",
+  "shares": []
+}
